@@ -1,0 +1,28 @@
+{
+  "name": "Cider",
+  "manufacturer": "Ml Dean",
+  "version": "1.2.0",
+  "sdk-version": "1.2",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "MI1J",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "category": "Effect",
+  "shortName": "Cider",
+  "knobs": [
+    { "parameter": 3, "label": "Gain" },
+    { "parameter": 1, "label": "Tone" },
+    { "parameter": 0, "label": "Volume" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 2, "label": "Gate" },
+    { "parameter": 4, "label": "Input" }
+  ],
+  "file32": "VST/cider-arm32.so",
+  "file64": "VST/cider-arm64.so",
+  "description": "Cider: a high gain guitar distortion with a noise gate.",
+  "author": "Ml Dean",
+  "url": "",
+  "license": "MIT"
+}

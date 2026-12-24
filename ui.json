@@ -1,0 +1,13 @@
+{
+ "kit": {"theme": "cyan"},
+ "qlinkGroups": "rows",
+ "style": {"background": "ff0d0b0a", "text": "fff6efe6", "muted": "ffb3a394", "accent": "ffff7a2f"},
+ "pages": [
+  {"name": "MAIN", "background": "page.png",
+   "controls": [
+    {"param": "Volume", "widget": "knob"}, {"param": "Tone", "widget": "knob"},
+    {"param": "Gate", "widget": "knob"}, {"param": "Gain", "widget": "knob"},
+    {"param": "Input", "widget": "knob", "polarity": "bipolar"}
+   ]}
+ ]
+}
