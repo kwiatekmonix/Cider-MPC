@@ -33,7 +33,7 @@ Cider nie ma w sobie symulacji kolumny. Dodaj ją za nim albo graj przez prawdzi
 
 ## Ustawienia na start
 
-- **D-beat (ustawienie domyślne):** Gain 7, Tone 6, Gate 3,5.
+- **Ustawienia domyślne:** Gain 7, Tone 6, Gate 3,5.
 - **Mniej brudu:** Gain 5.
 - **Ściana przesteru:** Gain 9, w razie potrzeby Gate wyżej.
 
