@@ -7,7 +7,7 @@
    "controls": [
     {"param": "Volume", "widget": "knob"}, {"param": "Tone", "widget": "knob"},
     {"param": "Gate", "widget": "knob"}, {"param": "Gain", "widget": "knob"},
-    {"param": "Input", "widget": "knob", "polarity": "bipolar"}
+    {"param": "Input", "widget": "knob", "polarity": "bipolar"}, {"param": "Blend", "widget": "knob"}
    ]}
  ]
 }

@@ -1,6 +1,6 @@
 # Cider
 
-**[Paczka do instalacji](release/Cider_1.2.0_MPC.zip)** · **[Instrukcja obsługi (PL)](INSTRUKCJA.md)** · MIT
+**[Paczka do instalacji](release/Cider_1.3.0_MPC.zip)** · **[Instrukcja obsługi (PL)](INSTRUKCJA.md)** · MIT
 High gain guitar distortion with a noise gate, for the Akai MPC (insert effect). By Ml Dean.
 
 ![screen](screen.png)
@@ -12,6 +12,7 @@ High gain guitar distortion with a noise gate, for the Akai MPC (insert effect).
 | Gate | 0 = off, higher mutes more noise between notes |
 | Gain | amount of distortion |
 | Input | -24..+24 dB before the distortion, to match your source |
+| Blend | parallel mix: 0 = untouched input, 100 = Cider only (default) |
 
 Put a speaker cabinet simulation (or a real amp) after it.
 

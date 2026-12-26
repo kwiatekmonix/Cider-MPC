@@ -6,6 +6,10 @@
 //   input clip -> 2 high-pass -> low-pass -> mid peak -> gain -> clip 1 ->
 //   low-pass -> clip 2 -> high-pass -> low-pass -> peak -> tone shelf
 // then the noise gate and the volume at the host rate.
+//
+// Blend mixes in the untouched input. That dry path is delayed like the
+// oversampling filters and goes through three all-pass filters (flat level),
+// which turn its phase with the distortion's, so the lows do not thin out.
 
 #include "mpc_plugin.h"
 #include "model_params.h"
@@ -15,12 +19,14 @@
 
 namespace {
 
-enum ParamIndex { kVolume = 0, kTone, kGate, kGain, kInput, kNumParams };
+enum ParamIndex { kVolume = 0, kTone, kGate, kGain, kInput, kBlend, kNumParams };
 
 constexpr int   kOS    = 4;
 constexpr int   kTaps  = 16;                 // FIR taps per phase
 constexpr int   kFir   = kOS * kTaps;
 constexpr int   kBlock = 64;
+constexpr int   kDryDelay = 15;              // up + down FIR, in host samples
+constexpr double kAlignHz[3] = { 209.0, 209.0, 1060.0 };
 constexpr double kPi   = 3.14159265358979323846;
 constexpr float kMakeup = 4.0f;              // +12 dB over the measured pedal level
 
@@ -47,6 +53,7 @@ Coef lp2(double f, double q, double fs)
     double w = omega(f, fs), al = std::sin(w) / (2 * q), c = std::cos(w);
     return make((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al);
 }
+Coef ap1(double f, double fs) { double k = warp(f, fs), c = (k - 1) / (k + 1); return make(c, 1, 0, 1, c, 0); }
 Coef shelf(double f, double db, double fs)
 {
     double G = std::pow(10.0, db / 20), k = warp(f, fs), s = std::sqrt(G);
@@ -106,6 +113,9 @@ struct Channel
     State pre[4], mid, post[4];
     float up[2 * kTaps] = {}, down[2 * kFir] = {};
     int upPos = 0, downPos = 0;
+    State ap[3];
+    float dly[kDryDelay] = {};
+    int dlyPos = 0;
 };
 
 } // namespace
@@ -120,6 +130,7 @@ public:
         addParam(mpc::floatParam("gate",   "Gate",   0.0f, 10.0f, 3.5f, "", 1));
         addParam(mpc::floatParam("gain",   "Gain",   0.0f, 10.0f, 7.0f, "", 1));
         addParam(mpc::floatParam("input",  "Input", -24.0f, 24.0f, 0.0f, "dB", 1));
+        addParam(mpc::floatParam("blend",  "Blend",  0.0f, 100.0f, 100.0f, "%", 0));
         clip1_.build(model::n1);
         clip2_.build(model::n2);
         buildFir();
@@ -134,6 +145,7 @@ public:
         midC_ = lp1(lm, f);
         postC_[0] = hp1(hp, f); postC_[1] = lp2(lf, lq, f); postC_[2] = peakEq(pf, pq, pg, f);
         keyC_ = hp1(400.0, fs_);
+        for (int i = 0; i < 3; ++i) alignC_[i] = ap1(kAlignHz[i], fs_);
         envFall_ = (float)std::exp(-1.0 / (0.030 * fs_));
         openRate_ = (float)(1.0 - std::exp(-1.0 / (0.001 * fs_)));
         closeRate_ = (float)(1.0 - std::exp(-1.0 / (0.040 * fs_)));
@@ -147,6 +159,7 @@ public:
         updateTargets();
         drive_ = driveT_; level_ = levelT_; in_ = inT_;
         toneDb_ = toneT_;
+        blend_ = blendT_;
         postC_[3] = shelf(model::sf, toneDb_, fs_ * kOS);
     }
 
@@ -162,7 +175,7 @@ public:
         // full-open threshold on the high-passed input; 0 = gate off
         const float thr = gate > 0.05f ? std::pow(10.0f, (model::gate0 + model::gateStep * gate) / 20.0f) : 0.0f;
 
-        float in[2][kBlock], key[kBlock], g[kBlock];
+        float in[2][kBlock], raw[2][kBlock], key[kBlock], g[kBlock];
         for (int start = 0; start < ctx.numFrames; start += kBlock)
         {
             const int n = ctx.numFrames - start < kBlock ? ctx.numFrames - start : kBlock;
@@ -174,6 +187,7 @@ public:
                 {
                     float x = src[c] ? src[c][start + i] : 0.0f;
                     if (!(x > -16.0f && x < 16.0f)) x = 0.0f;       // also catches NaN
+                    raw[c][i] = x;
                     in[c][i] = x * in_;
                 }
                 key[i] = in[0][i];
@@ -205,6 +219,11 @@ public:
             level_ += 0.25f * (levelT_ - level_);
             const float dd = (drive_ - d0) / n, dl = (level_ - l0) / n;
 
+            const float b0 = blend_;
+            blend_ += 0.25f * (blendT_ - blend_);
+            if (std::fabs(blendT_ - blend_) < 1.0e-4f) blend_ = blendT_;
+            const float db = (blend_ - b0) / n;
+
             // dual mono input with identical history: do the work once
             const bool once = mono && same_;
             for (int c = 0; c < (once ? 1 : nch); ++c)
@@ -212,6 +231,17 @@ public:
                 float* out = ctx.outputs[c] + start;
                 distort(ch_[c], in[c], out, n, d0, dd);
                 for (int i = 0; i < n; ++i) out[i] *= g[i] * (l0 + dl * i);
+                // the dry path always runs, so turning Blend does not click
+                Channel& s = ch_[c];
+                const bool mix = b0 < 1.0f || blend_ < 1.0f;      // at 100 % the output is left untouched
+                for (int i = 0; i < n; ++i)
+                {
+                    float d = s.dly[s.dlyPos];
+                    s.dly[s.dlyPos] = raw[c][i];
+                    if (++s.dlyPos == kDryDelay) s.dlyPos = 0;
+                    for (int f = 0; f < 3; ++f) d = s.ap[f].run(alignC_[f], d);
+                    if (mix) out[i] = d + (b0 + db * i) * (out[i] - d);
+                }
             }
             if (once)
             {
@@ -234,6 +264,7 @@ private:
         const float v = get(kVolume) / 5.0f;            // taper assumed, only 5 was measured
         levelT_ = std::pow(10.0f, lvl / 20.0f) * kMakeup * v * v;
         inT_ = std::pow(10.0f, get(kInput) / 20.0f);
+        blendT_ = get(kBlend) / 100.0f;
     }
 
     void buildFir()                                     // windowed sinc, cut just under Nyquist
@@ -288,7 +319,7 @@ private:
         info.name         = "Cider";
         info.vendor       = "Ml Dean";
         info.uniqueId     = MPC_FOURCC('M', 'I', '1', 'J');
-        info.version      = 1200;
+        info.version      = 1300;
         info.isInstrument = false;
         info.numInputs    = 2;
         info.numOutputs   = 2;
@@ -303,6 +334,8 @@ private:
     double fs_ = 44100.0;
     float drive_ = 1, driveT_ = 1, level_ = 0, levelT_ = 0, in_ = 1, inT_ = 1, toneDb_ = 0, toneT_ = 0;
     float env_ = 0, envFall_ = 0, gateGain_ = 1, openRate_ = 1, closeRate_ = 1;
+    float blend_ = 1, blendT_ = 1;
+    Coef alignC_[3];
     State key_;
     Coef keyC_;
     float want_ = 1;
