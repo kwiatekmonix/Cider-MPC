@@ -1,6 +1,6 @@
 # Cider
 
-**[Paczka do instalacji](release/Cider_1.3.0_MPC.zip)** · **[Instrukcja obsługi (PL)](INSTRUKCJA.md)** · MIT
+**[Paczka do instalacji na MPC](release/Cider_1.3.0_MPC.zip)** · **[Paczka DAW (Windows, Linux)](release/Cider_1.3.0_DAW.zip)** · **[Instrukcja obsługi (PL)](INSTRUKCJA.md)** · MIT
 High gain guitar distortion with a noise gate, for the Akai MPC (insert effect). By Ml Dean.
 
 ![screen](screen.png)
